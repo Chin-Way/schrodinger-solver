@@ -117,6 +117,16 @@ The ground state is a Gaussian; the `n=1` doublet and `n=2` triplet are the
 degenerate manifolds (the eigensolver picks an arbitrary orthonormal basis
 within each, so individual states may appear rotated).
 
+### Second-order convergence
+
+The three-point stencil is `O(dx²)`, and the eigenvalues bear that out.
+`examples/convergence_demo.py` refines the grid on a fixed domain and plots the
+error against `dx`: straight lines of slope ≈ 2 on log-log axes, for the 1-D
+oscillator (ground and excited levels) and for the 2-D solver — the Kronecker
+sum inherits the same rate.
+
+![Finite-difference convergence](figures/convergence.png)
+
 ## Quickstart
 
 ```bash
@@ -128,6 +138,7 @@ python examples/eigenstates_demo.py       # 1-D spectra + figures
 python examples/tunneling_demo.py         # tunneling + figure
 python examples/eigenstates_2d_demo.py    # 2-D spectra + figure
 python examples/tunneling_animation.py    # tunneling GIF
+python examples/convergence_demo.py       # grid-refinement study + figure
 ```
 
 ### Use it

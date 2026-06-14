@@ -67,6 +67,23 @@ def test_double_well_ground_doublet_is_nearly_degenerate():
     assert splitting < 0.1 * gap_to_next
 
 
+def test_finite_difference_is_second_order():
+    """Refining the grid should shrink the eigenvalue error like dx^2.
+
+    On a fixed, wide domain (so domain truncation is negligible) the ground-state
+    error of the harmonic oscillator falls as dx^2; the log-log slope is ~2.
+    """
+    dxs, errs = [], []
+    for N in (101, 201, 401, 801):
+        x, dx = build_grid(-10.0, 10.0, N)
+        states = solve(x, potentials.harmonic(omega=1.0), k=1)
+        dxs.append(dx)
+        errs.append(abs(states.energies[0] - 0.5))
+
+    slope = np.polyfit(np.log(dxs), np.log(errs), 1)[0]
+    assert 1.9 < slope < 2.1
+
+
 def test_k_must_be_smaller_than_grid():
     x, _ = build_grid(0.0, 1.0, 10)
     with pytest.raises(ValueError):
