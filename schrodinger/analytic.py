@@ -28,6 +28,28 @@ def qho_energies(n, omega: float = 1.0, hbar: float = 1.0):
     return hbar * omega * (n + 0.5)
 
 
+def isw_energies_2d(nx, ny, Lx: float, Ly: float, hbar: float = 1.0, m: float = 1.0):
+    """2-D rectangular box of side lengths ``Lx`` by ``Ly``.
+
+    The equation separates, so the spectrum is the sum of the two 1-D ladders::
+
+        E(nx, ny) = (hbar^2 pi^2 / 2m) (nx^2 / Lx^2 + ny^2 / Ly^2)
+
+    for ``nx, ny = 1, 2, 3, ...``.
+    """
+    return isw_energies(nx, Lx, hbar, m) + isw_energies(ny, Ly, hbar, m)
+
+
+def qho_energies_2d(nx, ny, omega: float = 1.0, hbar: float = 1.0):
+    """Isotropic 2-D harmonic oscillator.
+
+    Summing two 1-D ladders gives ``E = hbar omega (nx + ny + 1)``, so a level
+    ``n = nx + ny`` collects the ``(n + 1)`` pairs ``(nx, ny)`` with that sum --
+    an ``(n + 1)``-fold degeneracy.
+    """
+    return qho_energies(nx, omega, hbar) + qho_energies(ny, omega, hbar)
+
+
 def square_barrier_transmission(E, V0: float, a: float, hbar: float = 1.0, m: float = 1.0):
     """Transmission coefficient ``T(E)`` for a rectangular barrier.
 
