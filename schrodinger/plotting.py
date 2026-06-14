@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from .tise import Eigenstates  # noqa: E402
+from .tise2d import Eigenstates2D  # noqa: E402
 
 
 def plot_eigenstates(states: Eigenstates, V, n_states: int = 5, scale: float = 1.0, title: str = ""):
@@ -75,5 +76,57 @@ def plot_snapshots(x, V, times, frames, x_split=None, title=""):
 
     axes[-1].set_xlabel("x")
     axes[0].set_title(title or r"$|\psi(x,t)|^2$")
+    fig.tight_layout()
+    return fig, axes
+
+
+def plot_density_2d(states: Eigenstates2D, n: int = 0, cmap: str = "inferno", title: str = "", ax=None):
+    """Heatmap of ``|psi_n(x, y)|^2`` for a 2-D eigenstate.
+
+    The density has shape ``(Nx, Ny)``; we transpose it so ``x`` runs along the
+    horizontal axis and ``y`` along the vertical, with ``origin="lower"`` so the
+    grid is oriented the usual way.
+    """
+    density = states.probability_density(n)
+    extent = [states.x[0], states.x[-1], states.y[0], states.y[-1]]
+
+    created = ax is None
+    if created:
+        fig, ax = plt.subplots(figsize=(5, 4))
+    else:
+        fig = ax.figure
+
+    im = ax.imshow(density.T, origin="lower", extent=extent, aspect="equal", cmap=cmap)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(title or f"n={n},  E={states.energies[n]:.3f}")
+    if created:
+        fig.colorbar(im, ax=ax, shrink=0.85, label=r"$|\psi|^2$")
+        fig.tight_layout()
+    return fig, ax
+
+
+def plot_eigenstates_2d(states: Eigenstates2D, n_states: int = 6, ncols: int = 3, cmap: str = "inferno", title: str = ""):
+    """Grid of ``|psi_n(x, y)|^2`` heatmaps for the lowest ``n_states`` states.
+
+    Handy for seeing the structure of a 2-D spectrum at a glance -- the nodal
+    patterns and the degenerate manifolds of the harmonic oscillator, say.
+    """
+    n_states = min(n_states, len(states))
+    nrows = int(np.ceil(n_states / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(3.2 * ncols, 3.0 * nrows), squeeze=False)
+
+    for idx, ax in enumerate(axes.flat):
+        if idx < n_states:
+            plot_density_2d(states, idx, cmap=cmap, ax=ax)
+            # Declutter: keep axis labels only on the outer edge of the grid.
+            if idx % ncols != 0:
+                ax.set_ylabel("")
+            if idx < n_states - ncols:
+                ax.set_xlabel("")
+        else:
+            ax.axis("off")
+
+    fig.suptitle(title or r"2-D eigenstates  $|\psi_n(x,y)|^2$")
     fig.tight_layout()
     return fig, axes

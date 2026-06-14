@@ -1,6 +1,6 @@
 # schrodinger-solver
 
-A small, well-tested **1-D Schrödinger equation solver** in Python. It does two
+A small, well-tested **Schrödinger equation solver** in Python. It does three
 things, and tries to do them honestly:
 
 1. **Bound states** (time-independent equation) for an *arbitrary* potential,
@@ -8,10 +8,13 @@ things, and tries to do them honestly:
 2. **Wavepacket dynamics** (time-dependent equation) via the **split-step
    Fourier method**, which is unitary to machine precision and conserves the
    norm exactly.
+3. **2-D bound states**, the same finite-difference idea with the Hamiltonian
+   assembled as a **Kronecker sum** so it stays sparse.
 
 Every result is checked against a closed-form answer — infinite-square-well and
-harmonic-oscillator spectra, and the analytic barrier-transmission coefficient
-— so the tests verify *physics*, not just that the code runs.
+harmonic-oscillator spectra (in 1-D *and* 2-D, including the oscillator's
+degeneracies), and the analytic barrier-transmission coefficient — so the tests
+verify *physics*, not just that the code runs.
 
 ![Harmonic oscillator eigenstates](figures/harmonic_eigenstates.png)
 
@@ -23,8 +26,9 @@ Quantum mechanics problems almost never have closed-form solutions once the
 potential is anything but a textbook special case. The two workhorses below —
 diagonalizing a discretized Hamiltonian, and propagating a state with operator
 splitting — are exactly how you attack the general case numerically. This repo
-implements both from scratch (NumPy/SciPy only), validates them, and visualizes
-the results.
+implements both from scratch (NumPy/SciPy only), extends the first to 2-D via a
+Kronecker-sum Hamiltonian, validates everything against closed forms, and
+visualizes the results.
 
 ## Highlights
 
@@ -32,10 +36,13 @@ the results.
   barrier, quartic double well, linear field — or pass your own `V(x)`.
 - **Sparse and fast.** The Hamiltonian is assembled as a sparse tridiagonal
   matrix; only the lowest-lying states are computed (`scipy.sparse.linalg.eigsh`).
+- **Two dimensions, too.** The 2-D Hamiltonian is a Kronecker sum
+  `H = Hx ⊗ I + I ⊗ Hy` (plus any `V(x, y)` on the diagonal), so it stays sparse
+  and the same `eigsh` call returns the lowest states.
 - **Unitary time evolution.** Strang-split FFT propagator; norm conserved to
   ~10⁻¹⁰ over thousands of steps.
-- **Validated.** 10 `pytest` tests compare against analytic spectra and
-  transmission coefficients.
+- **Validated.** 20 `pytest` tests compare against analytic spectra,
+  degeneracies, and transmission coefficients.
 
 ## Results
 
@@ -75,15 +82,63 @@ left) and a transmitted part that leaks through the barrier:
 
 ![Wavepacket tunneling](figures/tunneling.png)
 
+`examples/tunneling_animation.py` renders the same run as a GIF
+(`figures/tunneling.gif`) — the reflected lobe builds up its interference
+fringes while the transmitted lobe pulls away to the right:
+
+![Wavepacket tunneling animation](figures/tunneling.gif)
+
+## 2-D bound states
+
+The 2-D solver (`schrodinger/tise2d.py`) reuses the 1-D three-point stencil and
+couples the two axes with a **Kronecker sum**. On the flattened grid the kinetic
+operator is
+
+```
+T = Tx ⊗ I_y + I_x ⊗ Ty
+```
+
+and the potential `V(x, y)` goes on the diagonal — so *separable* potentials and
+*arbitrary* callables are handled the same way, and the matrix stays sparse. The
+lowest eigenpairs come from the same `eigsh`; eigenvectors reshape back to
+`(Nx, Ny)` for plotting.
+
+The validation mirrors the 1-D case. The **rectangular box** reproduces
+`E(nx,ny) = (ħ²π²/2m)(nx²/Lx² + ny²/Ly²)` to ~10⁻⁴, and the **isotropic
+oscillator** reproduces `E = ħω(nx+ny+1)` with the right degeneracies — the
+lowest levels come out as `1, 2, 2, 3, 3, 3`, the `(n+1)`-fold manifolds split
+only by grid error (~10⁻³, far below the unit gap). A non-separable *coupled*
+oscillator `V = ½(x²+y²) + λxy` matches its normal-mode spectrum too, exercising
+the arbitrary-`V(x, y)` path.
+
+![2-D harmonic oscillator eigenstates](figures/eigenstates_2d.png)
+
+The ground state is a Gaussian; the `n=1` doublet and `n=2` triplet are the
+degenerate manifolds (the eigensolver picks an arbitrary orthonormal basis
+within each, so individual states may appear rotated).
+
+### Second-order convergence
+
+The three-point stencil is `O(dx²)`, and the eigenvalues bear that out.
+`examples/convergence_demo.py` refines the grid on a fixed domain and plots the
+error against `dx`: straight lines of slope ≈ 2 on log-log axes, for the 1-D
+oscillator (ground and excited levels) and for the 2-D solver — the Kronecker
+sum inherits the same rate.
+
+![Finite-difference convergence](figures/convergence.png)
+
 ## Quickstart
 
 ```bash
 pip install -r requirements.txt        # numpy, scipy, matplotlib, pytest
 # (optional) install as a package:  pip install -e .
 
-python -m pytest -q                    # run the 10 validation tests
-python examples/eigenstates_demo.py    # spectra + figures
-python examples/tunneling_demo.py      # tunneling + figure
+python -m pytest -q                       # run the 20 validation tests
+python examples/eigenstates_demo.py       # 1-D spectra + figures
+python examples/tunneling_demo.py         # tunneling + figure
+python examples/eigenstates_2d_demo.py    # 2-D spectra + figure
+python examples/tunneling_animation.py    # tunneling GIF
+python examples/convergence_demo.py       # grid-refinement study + figure
 ```
 
 ### Use it
@@ -100,6 +155,13 @@ from schrodinger import SplitStepSolver, gaussian_wavepacket
 solver = SplitStepSolver(x, potentials.harmonic(omega=1.0))
 psi0 = gaussian_wavepacket(x, x0=-3, k0=0, sigma=1.0)
 times, frames = solver.evolve(psi0, dt=0.01, steps=500, save_every=50)
+
+# 2-D: lowest states of the isotropic oscillator on a grid
+from schrodinger import build_grid_2d, solve_2d
+x2, y2, dx, dy = build_grid_2d(-7, 7, 121, -7, 7, 121)
+states2d = solve_2d(x2, y2, potentials.harmonic_2d(omega=1.0), k=6)
+print(states2d.energies)          # ~[1, 2, 2, 3, 3, 3]
+psi0 = states2d.wavefunction(0)   # ground state on the (Nx, Ny) grid
 ```
 
 ## How it works
@@ -111,6 +173,13 @@ Hamiltonian becomes a symmetric tridiagonal matrix
 energies and wavefunctions. Dirichlet boundary conditions put the walls half a
 grid step beyond the domain, so the effective box width is `(N+1)·dx` — a detail
 the infinite-square-well test accounts for.
+
+**Two dimensions.** Flatten the `Nx × Ny` grid (C-order, `ψ[i,j] → i·Ny + j`).
+Because the Laplacian separates, the kinetic operator is the Kronecker sum
+`Tx ⊗ I_y + I_x ⊗ Ty` of the two 1-D stencils — a sparse `(NxNy)²` matrix you
+never form densely. Add `V(xᵢ, yⱼ)` on the diagonal and hand the result to the
+same `eigsh`. For a separable `V` the diagonal factors too, recovering the tidy
+`H = Hx ⊗ I + I ⊗ Hy`.
 
 **Time-dependent.** Split the evolution operator symmetrically:
 
@@ -126,13 +195,14 @@ the scheme is exactly unitary and second-order accurate in `dt`.
 
 ```
 schrodinger/
-  potentials.py   # V(x) factories: harmonic, well, barrier, double well, ...
-  tise.py         # finite-difference Hamiltonian + sparse eigensolver
+  potentials.py   # V(x) and V(x,y) factories: harmonic, well, barrier, ...
+  tise.py         # 1-D finite-difference Hamiltonian + sparse eigensolver
+  tise2d.py       # 2-D Hamiltonian as a Kronecker sum + sparse eigensolver
   tdse.py         # split-step Fourier propagator + diagnostics
   analytic.py     # closed-form references for validation
-  plotting.py     # figure helpers (headless-safe)
+  plotting.py     # figure helpers (headless-safe), 1-D lines and 2-D heatmaps
 examples/         # runnable demos that produce the figures above
-tests/            # 10 pytest checks against analytic results
+tests/            # 20 pytest checks against analytic results
 ```
 
 ## References

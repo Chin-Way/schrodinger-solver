@@ -16,6 +16,10 @@ import numpy as np
 
 Potential = Callable[[np.ndarray], np.ndarray]
 
+# A 2-D potential takes the meshgrid arrays ``X, Y`` (both shape ``(Nx, Ny)``)
+# and returns ``V(x, y)`` of the same shape. See :mod:`schrodinger.tise2d`.
+Potential2D = Callable[[np.ndarray, np.ndarray], np.ndarray]
+
 
 def free() -> Potential:
     """Free particle / infinite square well, ``V(x) = 0``.
@@ -59,3 +63,38 @@ def double_well(a: float = 1.0, b: float = 4.0) -> Potential:
 def linear(field: float = 1.0) -> Potential:
     """Linear potential ``V(x) = field * x`` (a charged particle in a field)."""
     return lambda x: field * x
+
+
+# --- 2-D potentials --------------------------------------------------------
+#
+# These return callables ``V(X, Y)`` of the meshgrid arrays, ready to drop into
+# :func:`schrodinger.tise2d.solve_2d`.
+
+
+def separable(Vx: Potential, Vy: Potential) -> Potential2D:
+    """Combine two 1-D potentials into a separable ``V(x, y) = Vx(x) + Vy(y)``.
+
+    Anything separable -- an anisotropic oscillator, a well crossed with a
+    barrier -- is built this way from the 1-D factories above::
+
+        V = separable(harmonic(omega=1.0), harmonic(omega=2.0))  # anisotropic
+    """
+    return lambda X, Y: Vx(X) + Vy(Y)
+
+
+def harmonic_2d(omega: float = 1.0, m: float = 1.0) -> Potential2D:
+    """Isotropic 2-D harmonic oscillator, ``V(x, y) = 1/2 m omega^2 (x^2 + y^2)``.
+
+    Its spectrum is ``E = hbar omega (nx + ny + 1)``, so level ``n = nx + ny``
+    is ``(n + 1)``-fold degenerate -- the hallmark the tests check.
+    """
+    return lambda X, Y: 0.5 * m * omega**2 * (X**2 + Y**2)
+
+
+def box_2d() -> Potential2D:
+    """2-D infinite square well / free region, ``V(x, y) = 0``.
+
+    As in the 1-D :func:`free` case, the grid edges act as infinite walls (the
+    solver imposes ``psi = 0`` there), so this *is* the rectangular box.
+    """
+    return lambda X, Y: np.zeros_like(X, dtype=float)
